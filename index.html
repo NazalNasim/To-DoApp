@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TaskPulse | To-Do App</title>
+    <link rel="stylesheet" href="index.css">
+</head>
+<body>
+    <div class="app-wrapper">
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="brand-mark">TP</div>
+                <div>
+                    <p class="brand-label">TaskPulse</p>
+                    <span>Organize your day</span>
+                </div>
+            </div>
+            <div class="sidebar-section">
+                <h3>Categories</h3>
+                <div class="category-list" id="category-list"></div>
+                <div class="category-add">
+                    <input id="new-category" type="text" placeholder="New category..." />
+                    <button id="add-category">Add</button>
+                </div>
+            </div>
+            <div class="sidebar-section feature-panel">
+                <h3>Features</h3>
+                <ul>
+                    <li>Animated scrolling</li>
+                    <li>Live search filter</li>
+                    <li>Drag & drop ordering</li>
+                    <li>Due dates & labels</li>
+                    <li>Dark glass UI</li>
+                </ul>
+            </div>
+        </aside>
+
+        <main class="main-content">
+            <section class="topbar reveal-card">
+                <div>
+                    <p>Organize your week with clarity.</p>
+                    <h1>Better than your normal To-Do app.</h1>
+                </div>
+                <div class="stats-card">
+                    <div>
+                        <span id="total-tasks">0</span>
+                        <p>Tasks</p>
+                    </div>
+                    <div>
+                        <span id="completed-tasks">0</span>
+                        <p>Completed</p>
+                    </div>
+                    <div>
+                        <span id="pending-tasks">0</span>
+                        <p>Pending</p>
+                    </div>
+                </div>
+            </section>
+
+            <section class="task-panel reveal-card">
+                <div class="task-panel-header">
+                    <div>
+                        <h2>All Tasks</h2>
+                        <p>Quickly add or search for any city top task and manage it anytime.</p>
+                    </div>
+                    <div class="search-wrapper">
+                        <input id="task-search" type="search" placeholder="Search tasks..." />
+                    </div>
+                </div>
+
+                <form class="task-form" id="task-form">
+                    <input id="task-title" type="text" placeholder="New task name" required />
+                    <input id="task-date" type="date" />
+                    <select id="task-category"></select>
+                    <button type="submit">Add Task</button>
+                </form>
+
+                <div id="task-list" class="task-list"></div>
+            </section>
+
+            <section class="roadmap-panel reveal-card">
+                <h2>Task Progress</h2>
+                <div class="roadmap-widgets">
+                    <article>
+                        <strong>Now</strong>
+                        <p>Tasks that are being worked on today.</p>
+                    </article>
+                    <article>
+                        <strong>Upcoming</strong>
+                        <p>Good time to plan ahead with due dates.</p>
+                    </article>
+                    <article>
+                        <strong>Done</strong>
+                        <p>Completed tasks are stored safely.</p>
+                    </article>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        const defaultCategories = ['Work', 'Personal', 'Study', 'Urgent'];
+        const elements = {
+            categoryList: document.getElementById('category-list'),
+            newCategory: document.getElementById('new-category'),
+            addCategory: document.getElementById('add-category'),
+            taskCategory: document.getElementById('task-category'),
+            taskForm: document.getElementById('task-form'),
+            taskTitle: document.getElementById('task-title'),
+            taskDate: document.getElementById('task-date'),
+            taskList: document.getElementById('task-list'),
+            taskSearch: document.getElementById('task-search'),
+            totalTasks: document.getElementById('total-tasks'),
+            completedTasks: document.getElementById('completed-tasks'),
+            pendingTasks: document.getElementById('pending-tasks'),
+        };
+
+        let categories = [];
+        let tasks = [];
+
+        const saveState = () => {
+            localStorage.setItem('taskpulse-categories', JSON.stringify(categories));
+            localStorage.setItem('taskpulse-tasks', JSON.stringify(tasks));
+        };
+
+        const loadState = () => {
+            categories = JSON.parse(localStorage.getItem('taskpulse-categories')) || defaultCategories;
+            tasks = JSON.parse(localStorage.getItem('taskpulse-tasks')) || [];
+        };
+
+        const renderCategories = () => {
+            elements.categoryList.innerHTML = categories.map((name) => `
+                <button class="category-chip" data-category="${name}">${name}</button>
+            `).join('');
+            elements.taskCategory.innerHTML = categories.map((name) => `
+                <option value="${name}">${name}</option>
+            `).join('');
+        };
+
+        const renderTasks = () => {
+            const filter = elements.taskSearch.value.trim().toLowerCase();
+            const visibleTasks = tasks.filter((task) => task.title.toLowerCase().includes(filter) || task.category.toLowerCase().includes(filter));
+            elements.taskList.innerHTML = visibleTasks.length ? visibleTasks.map((task) => `
+                <article class="task-card ${task.completed ? 'completed' : ''}" draggable="true" data-id="${task.id}">
+                    <div class="task-card-main">
+                        <div>
+                            <p class="task-title">${task.title}</p>
+                            <span class="task-meta">${task.category} • ${task.dueDate || 'No due date'}</span>
+                        </div>
+                        <button class="task-toggle" data-action="toggle">${task.completed ? 'Undo' : 'Done'}</button>
+                    </div>
+                    <div class="task-card-footer">
+                        <span>${task.completed ? 'Completed' : 'Pending'}</span>
+                        <button class="task-remove" data-action="remove">Delete</button>
+                    </div>
+                </article>
+            `).join('') : '<p class="empty-state">No tasks match your search.</p>';
+            renderStats();
+            enableDragDrop();
+        };
+
+        const renderStats = () => {
+            const completed = tasks.filter((task) => task.completed).length;
+            elements.totalTasks.textContent = tasks.length;
+            elements.completedTasks.textContent = completed;
+            elements.pendingTasks.textContent = tasks.length - completed;
+        };
+
+        const addCategory = (name) => {
+            if (!name.trim()) return;
+            if (categories.includes(name)) return;
+            categories.push(name);
+            saveState();
+            renderCategories();
+        };
+
+        const addTask = (title, category, dueDate) => {
+            const task = {
+                id: Date.now().toString(),
+                title,
+                category,
+                dueDate,
+                completed: false,
+            };
+            tasks.unshift(task);
+            saveState();
+            renderTasks();
+        };
+
+        const toggleTask = (id) => {
+            tasks = tasks.map((task) => task.id === id ? { ...task, completed: !task.completed } : task);
+            saveState();
+            renderTasks();
+        };
+
+        const removeTask = (id) => {
+            tasks = tasks.filter((task) => task.id !== id);
+            saveState();
+            renderTasks();
+        };
+
+        const enableDragDrop = () => {
+            const cards = document.querySelectorAll('.task-card');
+            cards.forEach((card) => {
+                card.addEventListener('dragstart', (event) => {
+                    event.dataTransfer.setData('text/plain', card.dataset.id);
+                    card.classList.add('dragging');
+                });
+                card.addEventListener('dragend', () => {
+                    card.classList.remove('dragging');
+                });
+            });
+            elements.taskList.addEventListener('dragover', (event) => {
+                event.preventDefault();
+                const afterElement = getDragAfterElement(event.clientY);
+                const dragging = document.querySelector('.dragging');
+                if (!dragging) return;
+                if (afterElement == null) {
+                    elements.taskList.appendChild(dragging);
+                } else {
+                    elements.taskList.insertBefore(dragging, afterElement);
+                }
+            });
+            elements.taskList.addEventListener('drop', () => {
+                const orderedIds = Array.from(elements.taskList.children).map((card) => card.dataset.id);
+                tasks = orderedIds.map((id) => tasks.find((task) => task.id === id));
+                saveState();
+            });
+        };
+
+        const getDragAfterElement = (y) => {
+            const draggableElements = [...elements.taskList.querySelectorAll('.task-card:not(.dragging)')];
+            return draggableElements.reduce((closest, child) => {
+                const box = child.getBoundingClientRect();
+                const offset = y - box.top - box.height / 2;
+                if (offset < 0 && offset > closest.offset) {
+                    return { offset, element: child };
+                } else {
+                    return closest;
+                }
+            }, { offset: Number.NEGATIVE_INFINITY }).element;
+        };
+
+        elements.addCategory.addEventListener('click', () => {
+            addCategory(elements.newCategory.value.trim());
+            elements.newCategory.value = '';
+        });
+
+        elements.taskForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const title = elements.taskTitle.value.trim();
+            const category = elements.taskCategory.value;
+            const dueDate = elements.taskDate.value;
+            if (!title) return;
+            addTask(title, category, dueDate);
+            elements.taskTitle.value = '';
+            elements.taskDate.value = '';
+        });
+
+        elements.taskList.addEventListener('click', (event) => {
+            const action = event.target.dataset.action;
+            const card = event.target.closest('.task-card');
+            if (!card) return;
+            const id = card.dataset.id;
+            if (action === 'toggle') toggleTask(id);
+            if (action === 'remove') removeTask(id);
+        });
+
+        elements.taskSearch.addEventListener('input', renderTasks);
+
+        elements.categoryList.addEventListener('click', (event) => {
+            const button = event.target.closest('.category-chip');
+            if (!button) return;
+            const category = button.dataset.category;
+            elements.taskSearch.value = category;
+            renderTasks();
+        });
+
+        const animateReveal = () => {
+            const observers = new IntersectionObserver((entries) => {
+                entries.forEach((entry) => {
+                    if (entry.isIntersecting) {
+                        entry.target.classList.add('visible');
+                        observers.unobserve(entry.target);
+                    }
+                });
+            }, { threshold: 0.15 });
+            document.querySelectorAll('.reveal-card').forEach((element) => observers.observe(element));
+        };
+
+        const init = () => {
+            loadState();
+            renderCategories();
+            renderTasks();
+            animateReveal();
+        };
+
+        init();
+    </script>
+</body>
+</html>
